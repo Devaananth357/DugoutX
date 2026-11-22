@@ -390,6 +390,28 @@ async function writeFirestoreRoom(room: Room) {
   persistedDocuments.set(key, serialized);
 }
 
+async function writeFirestoreFixture(room: Room, matchId: number, includeRoom: boolean) {
+  const fixture = room.season?.fixtures.find((item) => item.id === matchId);
+  if (!fixture) throw new Error("MATCH_NOT_FOUND");
+  const fixtureKey = `rooms/${room.code}/fixtures/${matchId}`;
+  const fixtureValue = JSON.parse(JSON.stringify(fixture));
+  const fixtureSerialized = JSON.stringify(fixtureValue);
+  const roomKey = `rooms/${room.code}`;
+  const roomValue = includeRoom ? JSON.parse(JSON.stringify(storedRoom(room))) : null;
+  const roomSerialized = roomValue ? JSON.stringify(roomValue) : null;
+  const fixtureChanged = persistedDocuments.get(fixtureKey) !== fixtureSerialized;
+  const roomChanged = roomSerialized !== null && persistedDocuments.get(roomKey) !== roomSerialized;
+  if (!fixtureChanged && !roomChanged) return;
+  const firestore = await getServerFirestore();
+  const roomReference = firestore.collection("rooms").doc(room.code);
+  const batch = firestore.batch();
+  if (fixtureChanged) batch.set(roomReference.collection("fixtures").doc(String(matchId)), fixtureValue);
+  if (roomChanged) batch.set(roomReference, roomValue!);
+  await batch.commit();
+  if (fixtureChanged) persistedDocuments.set(fixtureKey, fixtureSerialized);
+  if (roomChanged) persistedDocuments.set(roomKey, roomSerialized!);
+}
+
 async function readDatabase(): Promise<Database> {
   if (cachedDatabase) return cachedDatabase;
   databaseInitialization ??= (async () => {
@@ -411,7 +433,9 @@ async function readDatabase(): Promise<Database> {
   return cachedDatabase;
 }
 
-type WriteScope = { kind: "auction" | "room"; code: string };
+type WriteScope =
+  | { kind: "auction" | "room"; code: string }
+  | { kind: "fixture"; code: string; matchId: number; includeRoom?: boolean };
 
 async function writeDatabase(database: Database, scope?: WriteScope) {
   cachedDatabase = database;
@@ -423,7 +447,10 @@ async function writeDatabase(database: Database, scope?: WriteScope) {
   const roomSnapshot = scope?.kind === "room" && changedRoom
     ? structuredClone(changedRoom)
     : null;
-  const snapshot = auctionSnapshot || roomSnapshot ? null : structuredClone(database);
+  const fixtureSnapshot = scope?.kind === "fixture" && changedRoom
+    ? structuredClone(changedRoom)
+    : null;
+  const snapshot = auctionSnapshot || roomSnapshot || fixtureSnapshot ? null : structuredClone(database);
   databaseWriteQueue = databaseWriteQueue
     .catch(() => undefined)
     .then(async () => {
@@ -431,6 +458,8 @@ async function writeDatabase(database: Database, scope?: WriteScope) {
         await writeFirestoreAuctionState(scope!.code, auctionSnapshot);
       } else if (roomSnapshot) {
         await writeFirestoreRoom(roomSnapshot);
+      } else if (fixtureSnapshot && scope?.kind === "fixture") {
+        await writeFirestoreFixture(fixtureSnapshot, scope.matchId, Boolean(scope.includeRoom));
       } else if (process.env.RENDER === "true") {
         await writeFirestoreDatabase(snapshot!);
       } else {
@@ -658,13 +687,33 @@ function createSeason(code: string, firstTeam?: string): SeasonState {
   };
 }
 
+const checkedSeasonSchedules = new WeakMap<SeasonFixture[], number>();
+
 function ensureSeasonSchedule(room: Room) {
   if (room.stage !== "season" || room.season?.fixtures.length !== 70) return false;
-  room.season.fixtures = upgradeSeasonFixtures(room.code, roomTeams, room.season.fixtures);
-  room.season.currentMatch = room.season.fixtures.findIndex(
+  const previous = room.season.fixtures;
+  const protectedThrough = previous.reduce(
+    (last, fixture, index) => fixture.status !== "upcoming" ? index : last,
+    -1,
+  );
+  let scheduleChanged = false;
+  if (checkedSeasonSchedules.get(previous) !== protectedThrough) {
+    const upgraded = upgradeSeasonFixtures(room.code, roomTeams, previous);
+    scheduleChanged = upgraded.some((fixture, index) =>
+      fixture.id !== previous[index]?.id ||
+      fixture.home !== previous[index]?.home ||
+      fixture.away !== previous[index]?.away ||
+      fixture.round !== previous[index]?.round,
+    );
+    if (scheduleChanged) room.season.fixtures = upgraded;
+    checkedSeasonSchedules.set(room.season.fixtures, protectedThrough);
+  }
+  const currentMatch = room.season.fixtures.findIndex(
     fixture => fixture.status !== "complete",
   );
-  return true;
+  const pointerChanged = room.season.currentMatch !== currentMatch;
+  if (pointerChanged) room.season.currentMatch = currentMatch;
+  return scheduleChanged || pointerChanged;
 }
 
 function startSeasonWhenAuctionIsReady(room: Room) {
@@ -1318,7 +1367,9 @@ export async function getSeasonMatchRoom(code: string, matchId: number) {
   const scheduleChanged = ensureSeasonSchedule(room);
   const fixture = room.season.fixtures.find((item) => item.id === matchId);
   if (!fixture) return null;
-  if (ensureMatchSetup(room, fixture) || scheduleChanged) await writeDatabase(database);
+  const setupChanged = ensureMatchSetup(room, fixture);
+  if (scheduleChanged) await writeDatabase(database);
+  else if (setupChanged) await writeDatabase(database, { kind: "fixture", code: room.code, matchId });
   return room;
 }
 export async function updateMatchPreparation(
@@ -1357,7 +1408,7 @@ export async function updateMatchPreparation(
   const room = database.rooms.find((item) => item.code === code.toUpperCase());
   if (!room || room.stage !== "season" || !room.season)
     throw new Error("SEASON_NOT_FOUND");
-  ensureSeasonSchedule(room);
+  const scheduleChanged = ensureSeasonSchedule(room);
   const fixture = room.season.fixtures.find((item) => item.id === matchId);
   if (!fixture) throw new Error("MATCH_NOT_FOUND");
   ensureMatchSetup(room, fixture);
@@ -1882,7 +1933,13 @@ export async function updateMatchPreparation(
     };
   }
   ensureMatchSetup(room, fixture);
-  await writeDatabase(database);
+  if (scheduleChanged) await writeDatabase(database);
+  else await writeDatabase(database, {
+    kind: "fixture",
+    code: room.code,
+    matchId,
+    includeRoom: action === "advance" && fixture.status === "complete",
+  });
   return room;
 }
 
@@ -1900,7 +1957,7 @@ export async function simulateSeasonMatch(
     !room.players.some((player) => player.name === name && player.host)
   )
     throw new Error("HOST_ONLY");
-  ensureSeasonSchedule(room);
+  const scheduleChanged = ensureSeasonSchedule(room);
   const fixture = room.season.fixtures.find((item) => item.id === matchId);
   if (!fixture) throw new Error("MATCH_NOT_FOUND");
   if (fixture.status === "complete") return room;
@@ -1943,6 +2000,7 @@ export async function simulateSeasonMatch(
   room.season.currentMatch = room.season.fixtures.findIndex(
     (item) => item.status === "upcoming",
   );
-  await writeDatabase(database);
+  if (scheduleChanged) await writeDatabase(database);
+  else await writeDatabase(database, { kind: "fixture", code: room.code, matchId, includeRoom: true });
   return room;
 }

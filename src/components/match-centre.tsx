@@ -137,6 +137,47 @@ function newerMatch(current: MatchData | null, incoming: MatchData): MatchData {
   return incoming;
 }
 
+function optimisticMatchControl(
+  current: MatchData | null,
+  action: string,
+  payload: Record<string, unknown>,
+): MatchData | null {
+  const setup = current?.fixture.setup;
+  if (!current || !setup) return current;
+  if (action === "pace" && (payload.pace === "ball" || payload.pace === "over")) {
+    return { ...current, fixture: { ...current.fixture, setup: { ...setup, pace: payload.pace } } };
+  }
+  if (action === "batterApproach" && setup.live && typeof payload.batterId === "number" &&
+    (payload.batterApproach === "Defend" || payload.batterApproach === "Rotate" || payload.batterApproach === "Attack")) {
+    const team = setup.live.battingTeam;
+    const tactics = setup.tactics?.[team] ?? {
+      battingApproach: "Rotate" as const,
+      bowlingApproach: "Balanced" as const,
+      field: "Balanced" as const,
+    };
+    return {
+      ...current,
+      fixture: {
+        ...current.fixture,
+        setup: {
+          ...setup,
+          tactics: {
+            ...setup.tactics,
+            [team]: {
+              ...tactics,
+              batterApproaches: {
+                ...tactics.batterApproaches,
+                [payload.batterId]: payload.batterApproach,
+              },
+            },
+          },
+        },
+      },
+    };
+  }
+  return current;
+}
+
 function battingScorecard(innings: Innings, lineup: number[], roster: Player[]) {
   const byId = new Map(innings.batting.map((stat) => [stat.playerId, stat]));
   const ordered = lineup.length ? lineup : innings.batting.map((stat) => stat.playerId);
@@ -240,6 +281,10 @@ export function MatchCentre() {
     if (mutationPending.current) return;
     mutationPending.current = true;
     pollVersion.current++;
+    const previousData = data;
+    if (action === "pace" || action === "batterApproach") {
+      setData((current) => optimisticMatchControl(current, action, payload));
+    }
     setBusy(true);
     setMessage("");
     try {
@@ -259,14 +304,17 @@ export function MatchCentre() {
       const result = await response.json();
       if (!response.ok) {
         setMessage(result.error);
-        if (response.status === 409) {
+        if (action === "pace" || action === "batterApproach" || response.status === 409) {
           const latest = await fetch(`/api/rooms/${code}/season/matches/${matchId}`, {
             cache: "no-store",
           });
           if (latest.ok) {
             const latestResult: MatchData = await latest.json();
             snapshotTag.current = latest.headers.get("etag") ?? "";
-            setData((current) => newerMatch(current, latestResult));
+            setData((current) => action === "pace" || action === "batterApproach"
+              ? latestResult : newerMatch(current, latestResult));
+          } else if (action === "pace" || action === "batterApproach") {
+            setData(previousData);
           }
         }
       } else {
@@ -275,6 +323,7 @@ export function MatchCentre() {
       }
     } catch {
       setMessage("Connection lost. Try again.");
+      if (action === "pace" || action === "batterApproach") setData(previousData);
     } finally {
       mutationPending.current = false;
       setBusy(false);

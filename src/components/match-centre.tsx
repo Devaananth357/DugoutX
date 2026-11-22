@@ -171,8 +171,7 @@ export function MatchCentre() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [battingApproach, setBattingApproach] =
-    useState<TeamTactics["battingApproach"]>("Rotate");
+  const battingApproach: TeamTactics["battingApproach"] = "Rotate";
   const [bowlingApproach, setBowlingApproach] =
     useState<TeamTactics["bowlingApproach"]>("Balanced");
   const [field, setField] = useState<TeamTactics["field"]>("Balanced");
@@ -212,12 +211,6 @@ export function MatchCentre() {
       clearTimeout(timer);
     };
   }, [code, matchId]);
-  useEffect(() => {
-    if (!data || !manager || selectedIds.length) return;
-    const team = data.players.find((player) => player.name === manager)?.team;
-    const saved = data.fixture.setup?.lineups[team ?? ""];
-    if (saved?.length) setSelectedIds(saved);
-  }, [data, manager, selectedIds.length]);
   async function simulate() {
     if (mutationPending.current) return;
     mutationPending.current = true;
@@ -300,6 +293,19 @@ export function MatchCentre() {
         : null;
   const teamFor = (code: string) =>
     code === data.home.team ? data.home : data.away;
+  const tossOutcome = setup?.tossWinner && setup.tossDecision ? (
+    <div className="mc-toss-outcome" role="status">
+      <span>TOSS RESULT</span>
+      <strong>
+        {teamFor(setup.tossWinner).display} won and chose to {setup.tossDecision} first
+      </strong>
+      {setup.coinCall && setup.coinResult && (
+        <small>
+          {data.away.display} called {setup.coinCall} · coin landed {setup.coinResult}
+        </small>
+      )}
+    </div>
+  ) : null;
   const myLineup = myTeam && setup?.lineups[myTeam.team];
   const live = setup?.live,
     battingLive = live ? teamFor(live.battingTeam) : null,
@@ -481,7 +487,7 @@ export function MatchCentre() {
     preparation = !setup.tossWinner ? (
       viewer?.team === data.away.team ? (
         <div className="mc-control">
-          <span>AWAY CAPTAIN'S CALL</span>
+          <span>AWAY CAPTAIN&apos;S CALL</span>
           <h2>HEADS OR TAILS?</h2>
           <p>The coin is ready. Make your call before it is tossed.</p>
           <div className="toss-actions">
@@ -533,7 +539,7 @@ export function MatchCentre() {
     ) : (
       waiting(
         `${teamFor(setup.tossWinner).display} WON THE TOSS`,
-        "Waiting for the winning manager or AI to choose.",
+        `${data.away.display} called ${setup.coinCall}; the coin landed ${setup.coinResult}. Waiting for the winning manager to choose.`,
       )
     );
   if (setup?.stage === "live")
@@ -541,6 +547,7 @@ export function MatchCentre() {
       <div className="mc-prep live-console spectator-console">
         <span>LIVE SPECTATOR · {setup.pitch?.toUpperCase()} PITCH</span>
         <h2>{data.home.display} VS {data.away.display}</h2>
+        {tossOutcome}
         {live && <section className="live-scoreboard">
           <header>
             <div><small>INNINGS {live.innings}</small><strong>{battingLive?.display}</strong></div>
@@ -567,6 +574,7 @@ export function MatchCentre() {
         <h2>
           {teamFor(setup.battingFirst ?? data.home.team).display} BAT FIRST
         </h2>
+        {tossOutcome}
         {live && (
           <section className="live-scoreboard">
             <header>
@@ -986,6 +994,7 @@ export function MatchCentre() {
       <div className="mc-control live-ready">
         <span>AI FIXTURE · {setup.pitch?.toUpperCase()} PITCH</span>
         <h2>AUTOMATED MATCH</h2>
+        {tossOutcome}
         <p>
           AI versus AI matches are simulated without human tactical controls.
         </p>
@@ -1001,6 +1010,7 @@ export function MatchCentre() {
         <h2>
           {teamFor(setup.battingFirst ?? data.home.team).display} BAT FIRST
         </h2>
+        {tossOutcome}
         <p>
           Enter the stadium first. Viewing pace and every tactical decision are
           controlled from inside the live match.

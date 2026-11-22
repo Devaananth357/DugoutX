@@ -1129,7 +1129,9 @@ export async function getSeasonRoom(code: string) {
 }
 
 function isAiTeam(room: Room, team: string) {
-  return room.retentions?.find((item) => item.team === team)?.ai ?? true;
+  // Match controls belong to the current team manager, even if a saved retention
+  // still marks that franchise as AI after a manager joins or shifts teams.
+  return !room.players.some((player) => player.team === team);
 }
 function automaticPitch(code: string, matchId: number): PitchType {
   const values: PitchType[] = ["Flat", "Slow", "Dry", "Green", "Bouncy"];

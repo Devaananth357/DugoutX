@@ -20,7 +20,7 @@ import type {
   RetentionDecision,
 } from "@/lib/ai";
 import auctionOrder from "../../data/ai/auction-order.json";
-import { getAuctionPlayer } from "@/lib/auction-order";
+import { getAuctionBasePrice, getAuctionPlayer } from "@/lib/auction-order";
 import { teamRepresentative } from "@/lib/team-representatives";
 import {
   isPowerplaySpinRisk,
@@ -680,10 +680,6 @@ function startSeasonWhenAuctionIsReady(room: Room) {
 function bidIncrement(amount: number) {
   return amount >= 10 ? 1 : 0.5;
 }
-function playerBasePrice(player: AiPlayer) {
-  const quality = Math.max(player.batting, player.bowling);
-  return player.baseSalary ?? (quality >= 85 ? 2 : quality >= 75 ? 1.5 : 0.5);
-}
 function teamAuctionSquad(room: Room, team: string) {
   const retained =
     room.retentions
@@ -765,7 +761,7 @@ function scheduleAiBid(room: Room) {
     return;
   const player = getAuctionPlayer(playerId);
   if (!player) return;
-  const base = playerBasePrice(player);
+  const base = getAuctionBasePrice(player);
   const current = auction.currentBid ?? base - bidIncrement(base);
   const difficulty = (
     room.difficulty === "Expert" || room.difficulty === "Balanced"
@@ -835,7 +831,7 @@ export function getAiAuctionInterest(room: Room, teamCode: string) {
   const playerId = auction.playerIds[auction.cursor];
   const player = getAuctionPlayer(playerId);
   if (!player) return false;
-  const base = playerBasePrice(player);
+  const base = getAuctionBasePrice(player);
   const current = auction.currentBid ?? base - bidIncrement(base);
   const difficulty = (
     room.difficulty === "Expert" || room.difficulty === "Balanced"
@@ -858,7 +854,7 @@ export function getAiAuctionInterest(room: Room, teamCode: string) {
 }
 
 function bestAiPurchase(room: Room, player: AiPlayer) {
-  const base = playerBasePrice(player);
+  const base = getAuctionBasePrice(player);
   const difficulty = (
     room.difficulty === "Expert" || room.difficulty === "Balanced"
       ? room.difficulty
@@ -1059,7 +1055,7 @@ export async function updateAuction(
       .reduce((sum, item) => sum + item.price, 0);
     const purse = (retention?.decision?.auctionPurse ?? 120) - spent;
     const currentPlayer = getAuctionPlayer(playerId);
-    const base = currentPlayer ? playerBasePrice(currentPlayer) : 0.5;
+    const base = currentPlayer ? getAuctionBasePrice(currentPlayer) : 0.5;
     const next =
       auction.currentBid == null
         ? base

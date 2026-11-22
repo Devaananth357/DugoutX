@@ -48,7 +48,7 @@ export function RoomLobby() {
   if (!room) return <div className="room-loading">Preparing the dugout…{connectionError&&<p role="status">{connectionError}</p>}</div>;
   async function copyCode() { await navigator.clipboard.writeText(room!.code); setCopied(true); window.setTimeout(()=>setCopied(false), 1400); }
   async function shift(team:string){setShiftError("");const response=await fetch(`/api/rooms/${room!.code}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:manager,team})});const data=await response.json();if(!response.ok){setShiftError(data.error);return;}setRoom(data.room);setChanging(false);}
-  async function startSeason(){setStarting(true);setShiftError("");const response=await fetch(`/api/rooms/${room!.code}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"start",name:manager})});const data=await response.json();if(!response.ok){setShiftError(data.error);setStarting(false);return;}router.push(`/seasons/retention/${room!.code}`);}
+  async function startSeason(){setStarting(true);setShiftError("");try{const response=await fetch(`/api/rooms/${room!.code}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"start",name:manager})});const data=await response.json();if(!response.ok){setShiftError(data.error??"Could not start the season. Try again.");setStarting(false);return;}router.push(`/seasons/retention/${room!.code}`);}catch{setShiftError("Connection interrupted. Try again.");setStarting(false);}}
   const currentPlayer=room.players.find(player=>player.name===manager);
   const isHost=currentPlayer?.host===true&&room.host===manager;
   return <div className="room-shell">

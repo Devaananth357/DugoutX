@@ -252,6 +252,32 @@ function rememberDocument(key: string, value: unknown) {
   persistedDocuments.set(key, JSON.stringify(value));
 }
 
+function storedRoom(room: Room) {
+  const retentions = room.retentions?.map((team) => ({
+    team: team.team,
+    manager: team.manager,
+    ai: team.ai,
+    decision: team.decision,
+  }));
+  return {
+    ...room,
+    retentions,
+    season: room.season
+      ? { currentMatch: room.season.currentMatch, startedAt: room.season.startedAt }
+      : undefined,
+  };
+}
+
+function restoreRoomRosters(room: Room) {
+  if (room.retentions) {
+    room.retentions = room.retentions.map((team) => ({
+      ...team,
+      roster: team.roster?.length ? team.roster : getTeamRoster(team.team),
+    }));
+  }
+  return room;
+}
+
 async function readFirestoreDatabase(): Promise<Database | null> {
   const firestore = await getServerFirestore();
   const roomsSnapshot = await firestore.collection("rooms").get();
@@ -260,8 +286,9 @@ async function readFirestoreDatabase(): Promise<Database | null> {
   rememberDocument("appState/legacyUsers", usersSnapshot.data() ?? { users: [] });
   const rooms = await Promise.all(
     roomsSnapshot.docs.map(async (roomDocument) => {
-      const room = roomDocument.data() as Room;
-      rememberDocument(`rooms/${roomDocument.id}`, room);
+      const stored = roomDocument.data() as Room;
+      rememberDocument(`rooms/${roomDocument.id}`, stored);
+      const room = restoreRoomRosters(stored);
       if (room.stage === "auction") {
         const auctionDocument = await roomDocument.ref
           .collection("state")
@@ -322,16 +349,7 @@ async function writeFirestoreDatabase(database: Database) {
   );
   for (const room of database.rooms) {
     const roomReference = firestore.collection("rooms").doc(room.code);
-    const storedRoom = room.season
-      ? {
-          ...room,
-          season: {
-            currentMatch: room.season.currentMatch,
-            startedAt: room.season.startedAt,
-          },
-        }
-      : room;
-    save(`rooms/${room.code}`, roomReference, storedRoom);
+    save(`rooms/${room.code}`, roomReference, storedRoom(room));
     for (const fixture of room.season?.fixtures ?? []) {
       save(
         `rooms/${room.code}/fixtures/${fixture.id}`,
@@ -362,6 +380,16 @@ async function writeFirestoreAuctionState(code: string, auction: RoomAuction) {
   persistedDocuments.set(key, serialized);
 }
 
+async function writeFirestoreRoom(room: Room) {
+  const key = `rooms/${room.code}`;
+  const value = JSON.parse(JSON.stringify(storedRoom(room)));
+  const serialized = JSON.stringify(value);
+  if (persistedDocuments.get(key) === serialized) return;
+  const firestore = await getServerFirestore();
+  await firestore.collection("rooms").doc(room.code).set(value);
+  persistedDocuments.set(key, serialized);
+}
+
 async function readDatabase(): Promise<Database> {
   if (cachedDatabase) return cachedDatabase;
   databaseInitialization ??= (async () => {
@@ -383,18 +411,26 @@ async function readDatabase(): Promise<Database> {
   return cachedDatabase;
 }
 
-async function writeDatabase(database: Database, auctionCode?: string) {
+type WriteScope = { kind: "auction" | "room"; code: string };
+
+async function writeDatabase(database: Database, scope?: WriteScope) {
   cachedDatabase = database;
-  const auction = auctionCode && process.env.RENDER === "true"
-    ? database.rooms.find((room) => room.code === auctionCode)?.auction
+  const changedRoom = scope && process.env.RENDER === "true"
+    ? database.rooms.find((room) => room.code === scope.code)
     : null;
+  const auction = scope?.kind === "auction" ? changedRoom?.auction : null;
   const auctionSnapshot = auction ? structuredClone(auction) : null;
-  const snapshot = auctionSnapshot ? null : structuredClone(database);
+  const roomSnapshot = scope?.kind === "room" && changedRoom
+    ? structuredClone(changedRoom)
+    : null;
+  const snapshot = auctionSnapshot || roomSnapshot ? null : structuredClone(database);
   databaseWriteQueue = databaseWriteQueue
     .catch(() => undefined)
     .then(async () => {
       if (auctionSnapshot) {
-        await writeFirestoreAuctionState(auctionCode!, auctionSnapshot);
+        await writeFirestoreAuctionState(scope!.code, auctionSnapshot);
+      } else if (roomSnapshot) {
+        await writeFirestoreRoom(roomSnapshot);
       } else if (process.env.RENDER === "true") {
         await writeFirestoreDatabase(snapshot!);
       } else {
@@ -469,7 +505,7 @@ export async function createRoom(
     stage: "lobby",
   };
   database.rooms.push(room);
-  await writeDatabase(database);
+  await writeDatabase(database, { kind: "room", code: room.code });
   return room;
 }
 export async function getRoom(code: string) {
@@ -494,7 +530,7 @@ export async function getRoom(code: string) {
     room.stage = "auction";
     changed = true;
   }
-  if (changed) await writeDatabase(database);
+  if (changed && room) await writeDatabase(database, { kind: "room", code: room.code });
   return room;
 }
 export async function validateRoom(code: string, password: string) {
@@ -511,7 +547,7 @@ export async function joinRoom(code: string, password: string, player: Player) {
   if (room.players.some((item) => item.team === player.team))
     throw new Error("TEAM_TAKEN");
   room.players.push(player);
-  await writeDatabase(database);
+  await writeDatabase(database, { kind: "room", code: room.code });
   return room;
 }
 export async function shiftPlayer(code: string, name: string, team: string) {
@@ -524,7 +560,7 @@ export async function shiftPlayer(code: string, name: string, team: string) {
     throw new Error("TEAM_TAKEN");
   player.team = team;
   if (player.host) room.team = team;
-  await writeDatabase(database);
+  await writeDatabase(database, { kind: "room", code: room.code });
   return room;
 }
 export async function startRoom(code: string, name: string) {
@@ -537,7 +573,7 @@ export async function startRoom(code: string, name: string) {
     room.retentions = createRoomRetentions(room);
     room.stage = "retention";
   }
-  await writeDatabase(database);
+  await writeDatabase(database, { kind: "room", code: room.code });
   return room;
 }
 export async function saveRetentions(
@@ -582,7 +618,7 @@ export async function saveRetentions(
   };
   if (room.retentions?.every((team) => team.decision !== null))
     room.stage = "auction";
-  await writeDatabase(database);
+  await writeDatabase(database, { kind: "room", code: room.code });
   return room;
 }
 
@@ -872,7 +908,7 @@ export async function getAuctionRoom(code: string) {
   if (!auction.paused) processAuctionTick(room);
   const seasonStarted = startSeasonWhenAuctionIsReady(room);
   if (seasonStarted || JSON.stringify(room.auction) !== previousAuction) {
-    await writeDatabase(database, seasonStarted ? undefined : room.code);
+    await writeDatabase(database, seasonStarted ? undefined : { kind: "auction", code: room.code });
   }
   return room;
 }
@@ -924,7 +960,7 @@ export async function updateAuction(
     auction.paused = !auction.paused;
     auction.pendingAiBid = null;
     if (!auction.paused) scheduleAiBid(room);
-    await writeDatabase(database, room.code);
+    await writeDatabase(database, { kind: "auction", code: room.code });
     return room;
   }
   if (auction.paused) throw new Error("AUCTION_PAUSED");
@@ -1085,7 +1121,7 @@ export async function updateAuction(
     auction.interestByTeam = {};
     scheduleAiBid(room);
   }
-  await writeDatabase(database, room.code);
+  await writeDatabase(database, { kind: "auction", code: room.code });
   return room;
 }
 

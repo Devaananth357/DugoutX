@@ -20,15 +20,19 @@ export function decideAuctionBid(player: AiPlayer, state: AuctionState, difficul
   const noise = (seededUnit(`${state.seed}:${player.id}`) - .5) * 2 * profile.valuationError;
   const valuation = clamp((quality * .72 + condition * .28) * (1 + need * .45) * criticalBoost * (1 + noise), 1, 100);
 
-  const slotsLeft = Math.max(1, state.squadLimit - state.squad.length);
+  const targetSquadSize = Math.min(state.squadLimit,
+    22 + Math.floor(seededUnit(`${state.seed}:squad-target`) * 4));
+  const slotsLeft = Math.max(1, targetSquadSize - state.squad.length);
   const minimumSlotCost = 1.25;
   const overseasBlocked = player.overseas && state.squad.filter(item => item.overseas).length >= state.overseasLimit;
-  const squadFull = state.squad.length >= state.squadLimit;
-  const slotsAfter = state.squadLimit - state.squad.length - 1;
+  const squadFull = state.squad.length >= state.squadLimit ||
+    (state.squad.length >= targetSquadSize && state.budget < 1);
+  const slotsAfter = Math.max(0, targetSquadSize - state.squad.length - 1);
   const neededAfter = minimumPlacesNeeded([...state.squad, player]);
   const compositionBlocked = neededAfter > slotsAfter;
   const mandatoryReserve = Math.max(0, slotsAfter) * minimumSlotCost + neededAfter * .75;
-  const maxAffordable = Math.max(0, state.budget - mandatoryReserve);
+  const targetResidual = Math.floor(seededUnit(`${state.seed}:purse-target`) * 4) * .25;
+  const maxAffordable = Math.max(0, state.budget - mandatoryReserve - targetResidual);
 
   const playerLevel = quality * .78 + condition * .22;
   const qualityBand = clamp((playerLevel - 50) / 50, 0, 1);
@@ -43,7 +47,7 @@ export function decideAuctionBid(player: AiPlayer, state: AuctionState, difficul
     (-.5 + seededUnit(`${state.seed}:lot-price:${player.id}`) * 2) *
     clamp(baseFairValue / 11.5, .25, 1);
   const auctionFloor = learned?.minValue ?? .5;
-  const exceptionalStar = learned?.labelSource === "EXPERT_ANCHOR" && learned.marketValue >= 18;
+  const exceptionalStar = (learned?.minValue ?? 0) >= 18;
   const auctionCeiling = Math.max(
     auctionFloor,
     Math.min(exceptionalStar ? 21 : 20, (learned?.maxValue ?? 18) + priceVariation),

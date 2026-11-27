@@ -1,0 +1,15 @@
+{
+  "source": "Official IPL sold lists, 2024\u20132026",
+  "sales": 262,
+  "matchedSaleRecords": 262,
+  "trainSeasons": [
+    2024,
+    2025
+  ],
+  "holdoutSeason": 2026,
+  "trainRows": 190,
+  "holdoutRows": 72,
+  "holdoutPriceMaeCr": 2.788,
+  "holdoutMedianBaselineMaeCr": 2.431,
+  "note": "Sold-player prices only; unsold probability and retention remain unvalidated."
+}

@@ -30,6 +30,7 @@ import {
 import type { SimInnings } from "@/lib/ai/match-simulator";
 import { getServerFirestore } from "@/lib/firebase-admin";
 import { seededUnit } from "@/lib/ai/math";
+import { nextDefensiveFieldBalls } from "@/lib/ai/field-pressure";
 import { playerOfMatchFromWinner } from "@/lib/ai/player-of-match";
 import { isOpener, SQUAD_MINIMUMS, squadBalanceViolations } from "@/lib/ai/squad-balance";
 import { createSeasonFixtures, upgradeSeasonFixtures } from "@/lib/season-schedule";
@@ -92,6 +93,7 @@ export type LiveMatch = {
   >;
   bowlers: Record<number, { balls: number; runs: number; wickets: number }>;
   recent: string[];
+  defensiveFieldBalls?: number;
   fallOfWickets?: string[];
   matchupBalls?: Record<string, number>;
   commentary: string;
@@ -1655,6 +1657,7 @@ export async function updateMatchPreparation(
         battingApproach: batMode,
         bowlingApproach: bowlMode,
         field: fieldMode,
+        defensiveFieldBalls: live.defensiveFieldBalls ?? 0,
         fieldingRating:
           bowlSquad.reduce((sum, player) => sum + player.fielding, 0) /
           Math.max(1, bowlSquad.length),
@@ -1675,6 +1678,9 @@ export async function updateMatchPreparation(
         }
       }
       live.balls++;
+      live.defensiveFieldBalls = nextDefensiveFieldBalls(
+        live.defensiveFieldBalls ?? 0, fieldMode,
+      );
       batStat.balls++;
       bowlStat.balls++;
       const matchupKey = `${batterId}:${live.bowler}`;

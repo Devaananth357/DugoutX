@@ -2,6 +2,7 @@ import sheetData from "../../../data/ai/sheet-data.json";
 import { clamp, seededUnit } from "./math";
 import { selectLineup } from "./lineup";
 import { batterMatchConfidence } from "./batter-confidence";
+import { defensiveFieldPressure } from "./field-pressure";
 import { getTeamRoster } from "./sheet-data";
 import { DELIVERY_OUTCOMES, learnedDeliveryProbabilities } from "./match-outcome-model";
 import { playerOfMatchFromWinner } from "./player-of-match";
@@ -413,6 +414,7 @@ export function liveDeliveryProbabilities(input: {
   battingApproach: "Defend" | "Rotate" | "Attack";
   bowlingApproach: "Attack" | "Balanced" | "Contain";
   field: "Attacking" | "Balanced" | "Defensive";
+  defensiveFieldBalls?: number;
   fieldingRating: number;
   requiredRate?: number;
   wickets: number;
@@ -554,11 +556,28 @@ export function liveDeliveryProbabilities(input: {
       base[5] * boundary * sixPower *
         (input.bowlingApproach === "Contain" ? 1 + matchConfidence.progress * 0.22 : 1),
       base[6] * clamp(wicket, .4, 2),
-    ],
-    total = weights.reduce((sum, value) => sum + Math.max(0.01, value), 0);
+    ];
+  const normalizedWeights = weights.map((value) => Math.max(0.01, value));
+  const total = normalizedWeights.reduce((sum, value) => sum + value, 0);
+  let probabilities = normalizedWeights.map((value) => value / total);
+  if (input.field === "Defensive") {
+    const pressure = defensiveFieldPressure(input.defensiveFieldBalls ?? 0);
+    if (pressure.progress > 0) {
+      const wicketProbability = probabilities[6];
+      const scoringWeights = normalizedWeights.slice(0, 6).map((value, index) =>
+        value * (index === 0 ? pressure.dot : index === 1 ? pressure.single :
+          index === 2 || index === 3 ? pressure.double : pressure.boundary),
+      );
+      const scoringTotal = scoringWeights.reduce((sum, value) => sum + value, 0);
+      probabilities = [
+        ...scoringWeights.map((value) => value / scoringTotal * (1 - wicketProbability)),
+        wicketProbability,
+      ];
+    }
+  }
   return {
     outcomes: DELIVERY_OUTCOMES,
-    probabilities: weights.map((value) => Math.max(0.01, value) / total),
+    probabilities,
     batSkill: Math.round(batSkill),
     bowlSkill: Math.round(bowlSkill),
     confidence: matchConfidence.value,

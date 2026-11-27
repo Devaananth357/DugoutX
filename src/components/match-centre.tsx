@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { batterMatchConfidence } from "@/lib/ai/batter-confidence";
+import { defensiveFieldPressure } from "@/lib/ai/field-pressure";
 
 type Player = {
   id: number;
@@ -68,6 +69,7 @@ type LiveMatch = {
   >;
   bowlers: Record<number, { balls: number; runs: number; wickets: number }>;
   recent: string[];
+  defensiveFieldBalls?: number;
   commentary: string;
   awaitingBatter?: boolean;
   completed?: boolean;
@@ -220,6 +222,16 @@ export function MatchCentre() {
   const pollVersion = useRef(0);
   const mutationPending = useRef(false);
   const snapshotTag = useRef("");
+  const syncedField = useRef("");
+  useEffect(() => {
+    const team = data?.players.find((player) => player.name === manager)?.team;
+    const serverField = team ? data?.fixture.setup?.tactics?.[team]?.field : undefined;
+    const key = `${code}:${matchId}:${team}:${serverField}`;
+    if (serverField && syncedField.current !== key) {
+      syncedField.current = key;
+      setField(serverField);
+    }
+  }, [data, manager, code, matchId]);
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -373,6 +385,10 @@ export function MatchCentre() {
     currentBowler = live
       ? bowlingLive?.players.find((player) => player.id === live.bowler)
       : null;
+  const defensiveFieldBalls = field === "Defensive" &&
+    live && setup?.tactics?.[live.bowlingTeam]?.field === "Defensive"
+    ? live.defensiveFieldBalls ?? 0 : 0;
+  const fieldPressure = defensiveFieldPressure(defensiveFieldBalls);
   const confidenceFor = (player: Player | null | undefined) => {
     if (!player || !live) return 0;
     const stat = live.batters[player.id];
@@ -906,7 +922,7 @@ export function MatchCentre() {
                       ? "75%"
                       : field === "Balanced"
                         ? "50%"
-                        : "24%"}
+                        : `${Math.round(24 + fieldPressure.progress * 60)}%`}
                   </b>
                 </span>
                 <span>
@@ -920,6 +936,21 @@ export function MatchCentre() {
                   </b>
                 </span>
               </div>
+              {field === "Defensive" && (
+                <p className="field-pressure-note" role="status">
+                  <strong>DEFENSIVE FIELD · {defensiveFieldBalls} BALLS</strong>
+                  <span>
+                    {defensiveFieldBalls <= 12
+                      ? defensiveFieldBalls === 12
+                        ? "Batters are reading the field. Run leakage begins soon."
+                        : `Batters start adapting after ${12 - defensiveFieldBalls} more legal balls.`
+                      : fieldPressure.progress < 1
+                        ? "Run leakage is increasing. Wicket pressure stays the same."
+                        : "Batters have read the field. Runs can flow faster than against an attacking field; wicket pressure stays the same."}
+                  </span>
+                  <small>Use another field for at least one ball to reset their read.</small>
+                </p>
+              )}
               {(live?.balls ?? 0) % 6 >= 4 && (
                 <>
                   <label>NEXT OVER BOWLER</label>

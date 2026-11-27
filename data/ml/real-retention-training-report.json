@@ -1,0 +1,13 @@
+{
+  "source": "Official IPL 2025 mega-auction retention list; Cricsheet IPL deliveries through 2024",
+  "candidates": 160,
+  "retained": 45,
+  "validation": "Leave one franchise out",
+  "holdoutAuc": 0.82,
+  "holdoutBrier": 0.151,
+  "holdoutTopTeamHits": 30,
+  "priorAuc": 0.746,
+  "priorBrier": 0.168,
+  "priorTopTeamHits": 23,
+  "note": "One mega-auction season only; one official retained player is absent from the game roster."
+}

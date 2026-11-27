@@ -1,0 +1,140 @@
+{
+  "source": "https://www.iplt20.com/auction/2026/sold",
+  "holdoutSeason": 2026,
+  "trainedOn": [
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "overall": {
+    "players": 72,
+    "actualAverageCr": 2.835,
+    "predictedAverageCr": 1.877,
+    "meanAbsoluteErrorCr": 2.058,
+    "biasCr": -0.959
+  },
+  "byRole": {
+    "AR": {
+      "players": 9,
+      "actualAverageCr": 6.644,
+      "predictedAverageCr": 2.989,
+      "meanAbsoluteErrorCr": 4.782,
+      "biasCr": -3.656
+    },
+    "BAT": {
+      "players": 23,
+      "actualAverageCr": 1.917,
+      "predictedAverageCr": 1.461,
+      "meanAbsoluteErrorCr": 1.514,
+      "biasCr": -0.457
+    },
+    "BOWLER": {
+      "players": 33,
+      "actualAverageCr": 2.142,
+      "predictedAverageCr": 1.604,
+      "meanAbsoluteErrorCr": 1.335,
+      "biasCr": -0.538
+    },
+    "WK": {
+      "players": 7,
+      "actualAverageCr": 4.221,
+      "predictedAverageCr": 3.099,
+      "meanAbsoluteErrorCr": 3.748,
+      "biasCr": -1.123
+    }
+  },
+  "byActualPrice": {
+    "under_3cr": {
+      "players": 55,
+      "actualAverageCr": 0.959,
+      "predictedAverageCr": 1.577,
+      "meanAbsoluteErrorCr": 0.821,
+      "biasCr": 0.618
+    },
+    "3_to_8cr": {
+      "players": 10,
+      "actualAverageCr": 4.9,
+      "predictedAverageCr": 2.284,
+      "meanAbsoluteErrorCr": 2.616,
+      "biasCr": -2.616
+    },
+    "8_to_18cr": {
+      "players": 5,
+      "actualAverageCr": 11.84,
+      "predictedAverageCr": 3.254,
+      "meanAbsoluteErrorCr": 8.586,
+      "biasCr": -8.586
+    },
+    "18cr_and_above": {
+      "players": 2,
+      "actualAverageCr": 21.6,
+      "predictedAverageCr": 4.645,
+      "meanAbsoluteErrorCr": 16.955,
+      "biasCr": -16.955
+    }
+  },
+  "largestErrors": [
+    {
+      "player": "Cameron Green",
+      "actualCr": 25.2,
+      "predictedCr": 2.19,
+      "errorCr": 23.01
+    },
+    {
+      "player": "Prashant Veer",
+      "actualCr": 14.2,
+      "predictedCr": 0.71,
+      "errorCr": 13.49
+    },
+    {
+      "player": "Kartik Sharma",
+      "actualCr": 14.2,
+      "predictedCr": 0.71,
+      "errorCr": 13.49
+    },
+    {
+      "player": "Matheesha Pathirana",
+      "actualCr": 18.0,
+      "predictedCr": 7.1,
+      "errorCr": 10.9
+    },
+    {
+      "player": "Liam Livingstone",
+      "actualCr": 13.0,
+      "predictedCr": 5.12,
+      "errorCr": 7.88
+    },
+    {
+      "player": "Quinton De Kock",
+      "actualCr": 1.0,
+      "predictedCr": 8.58,
+      "errorCr": 7.58
+    },
+    {
+      "player": "Mustafizur Rahman",
+      "actualCr": 9.2,
+      "predictedCr": 3.76,
+      "errorCr": 5.44
+    },
+    {
+      "player": "Mangesh Yadav",
+      "actualCr": 5.2,
+      "predictedCr": 0.71,
+      "errorCr": 4.49
+    },
+    {
+      "player": "Venkatesh Iyer",
+      "actualCr": 7.0,
+      "predictedCr": 3.1,
+      "errorCr": 3.9
+    },
+    {
+      "player": "Ravi Bishnoi",
+      "actualCr": 7.2,
+      "predictedCr": 3.84,
+      "errorCr": 3.36
+    }
+  ],
+  "limitation": "Final sale prices only; no chronological bid-by-bid trace is available."
+}

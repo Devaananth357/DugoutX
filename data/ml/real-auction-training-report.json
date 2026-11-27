@@ -1,22 +1,21 @@
 {
-  "source": "Official IPL sold and unsold lists, 2024\u20132026",
-  "sales": 262,
-  "matchedSaleRecords": 262,
+  "source": "Official IPL sold lists 2022\u20132026; Cricsheet IPL deliveries through 2026",
+  "featureCutoff": "Only IPL matches before each auction year",
+  "sales": 406,
+  "matchedSaleRecords": 406,
   "trainSeasons": [
+    2022,
+    2023,
     2024,
     2025
   ],
   "holdoutSeason": 2026,
-  "trainRows": 190,
+  "trainRows": 334,
   "holdoutRows": 72,
-  "holdoutPriceMaeCr": 2.294,
-  "holdoutBlendedPriceMaeCr": 2.375,
-  "holdoutMedianBaselineMaeCr": 2.431,
-  "outcomes": 422,
-  "outcomeTrainRows": 303,
-  "outcomeHoldoutRows": 119,
-  "holdoutSaleAuc": 0.781,
-  "holdoutSaleBrier": 0.196,
-  "holdoutSaleBaselineBrier": 0.239,
-  "note": "Auction prices and sale outcomes are season-held-out estimates; retention remains unvalidated."
+  "holdoutPriceMaeCr": 2.058,
+  "holdoutPriorPriceMaeCr": 3.438,
+  "holdoutMedianBaselineMaeCr": 2.424,
+  "outcomesAvailable": 422,
+  "saleModelStatus": "Not used: historical-feature holdout failed to beat the sale-rate baseline",
+  "note": "Price estimates use pre-auction IPL performance. Retention is evaluated separately."
 }

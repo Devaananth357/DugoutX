@@ -1,4 +1,4 @@
-"""Match official IPL sold prices (2024-2026) to DugoutX player IDs."""
+"""Match official IPL sold prices (2022-2026) to DugoutX player IDs."""
 import csv
 import json
 import re
@@ -30,7 +30,7 @@ def main():
         for row in sheet["tables"]["playerMaster.Players"]
     }
     records = []
-    for year in (2024, 2025, 2026):
+    for year in (2022, 2023, 2024, 2025, 2026):
         url, players = official_players(year)
         matched = 0
         for player in players:

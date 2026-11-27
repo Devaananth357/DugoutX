@@ -1,7 +1,7 @@
 import { AI_PROFILES } from "./profiles";
 import { seededUnit } from "./math";
 import type { AiDifficulty, AiPlayer, RetentionDecision, RetentionPick } from "./types";
-import { getLearnedMarketValue } from "./market-model";
+import { getLearnedMarketValue, getLearnedRetentionProbability } from "./market-model";
 
 export const MAX_AUCTION_PURSE=120;
 export const RETENTION_COSTS=[18,14,10,8,4] as const;
@@ -9,7 +9,7 @@ function playerStrength(player:AiPlayer){const core=player.role==="BAT"||player.
 function marketValue(player:AiPlayer,difficulty:AiDifficulty,seed:string){const noise=(seededUnit(`${seed}:retain:${player.id}`)-.5)*2*AI_PROFILES[difficulty].valuationError;const learned=getLearnedMarketValue(player);if(learned)return Math.round(Math.max(learned.minValue,Math.min(learned.maxValue,learned.marketValue*(1+noise*.35)))*100)/100;const band=Math.max(0,Math.min(1,(playerStrength(player)-50)/50));const continuity=player.consistencyType==="ELITE"?4:player.consistencyType==="HIGH"?2:0;return Math.round((.5+Math.pow(band,1.55)*34+continuity)*(1+noise)*100)/100;}
 
 export function decideRetentions(roster:AiPlayer[],difficulty:AiDifficulty,seed:string):RetentionDecision{
-  const ranked=roster.map(player=>{const learned=getLearnedMarketValue(player);const value=marketValue(player,difficulty,seed);const strength=playerStrength(player);const retentionProbability=learned?.retentionProbability??.5;const score=value*.55+strength*.24+retentionProbability*15+(player.consistencyType==="ELITE"?3:0);return{player,value,strength,retentionProbability,score};}).sort((a,b)=>b.score-a.score);
+  const ranked=roster.map(player=>{const learned=getLearnedMarketValue(player);const value=marketValue(player,difficulty,seed);const strength=playerStrength(player);const retentionProbability=getLearnedRetentionProbability(player)??learned?.retentionProbability??.5;const score=value*.55+strength*.24+retentionProbability*15+(player.consistencyType==="ELITE"?3:0);return{player,value,strength,retentionProbability,score};}).sort((a,b)=>b.score-a.score);
   const core=ranked.filter(item=>item.strength>=62||item.value>=6||item.retentionProbability>=.62);
   const bestCount=Math.min(4,core.length);
   const picks:RetentionPick[]=core.slice(0,bestCount).map((item,index)=>({slot:(index+1) as 1|2|3|4,cost:RETENTION_COSTS[index],player:item.player,estimatedAuctionValue:item.value,reasons:[`Core player rated ${Math.round(item.strength)}`,`Expected auction value ₹${item.value.toFixed(2)} crore`,`${item.player.role} continuity`]}));

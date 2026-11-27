@@ -31,12 +31,12 @@ export function decideAuctionBid(player: AiPlayer, state: AuctionState, difficul
   const neededAfter = minimumPlacesNeeded([...state.squad, player]);
   const compositionBlocked = neededAfter > slotsAfter;
   const mandatoryReserve = Math.max(0, slotsAfter) * minimumSlotCost + neededAfter * .75;
-  const targetResidual = Math.floor(seededUnit(`${state.seed}:purse-target`) * 4) * .25;
-  const maxAffordable = Math.max(0, state.budget - mandatoryReserve - targetResidual);
+  const maxAffordable = Math.max(0, state.budget - mandatoryReserve);
 
   const playerLevel = quality * .78 + condition * .22;
   const qualityBand = clamp((playerLevel - 50) / 50, 0, 1);
   const learned = getLearnedMarketValue(player);
+  const marketDemand = .9 + .1 * (learned?.saleProbability ?? .5);
   const marketSwing = .97 + seededUnit(`${state.seed}:market:${player.id}`) * .12;
   const needMultiplier = clamp(.92 + Math.max(0, need) * .28, .92, 1.2);
   const rolePremium = player.role === "AR" ? 1.05 : player.role === "WK" && roleGap > 0 ? 1.08 : 1;
@@ -54,7 +54,7 @@ export function decideAuctionBid(player: AiPlayer, state: AuctionState, difficul
   );
   const scarcityPremium: Record<PlayerRole, number> = { BAT: 1.08, WK: 1.35, AR: 1.25, PACE: 1.1, SPIN: 1.2 };
   const surplusOpenerFactor = isOpener(player) && !helpsOpener ? .85 : 1;
-  const fairValue = clamp(baseFairValue * marketSwing * needMultiplier * rolePremium * (roleGap > 0 ? scarcityPremium[player.role] : 1) * (helpsOpener ? 1.35 : 1) * surplusOpenerFactor + priceVariation, auctionFloor, auctionCeiling);
+  const fairValue = clamp(baseFairValue * marketDemand * marketSwing * needMultiplier * rolePremium * (roleGap > 0 ? scarcityPremium[player.role] : 1) * (helpsOpener ? 1.35 : 1) * surplusOpenerFactor + priceVariation, auctionFloor, auctionCeiling);
   const budgetPerOpenSlot = state.budget / slotsLeft;
   const squadPlanningFactor = 1.35 + qualityBand * 3.05;
   const rawPortfolioCap = budgetPerOpenSlot * squadPlanningFactor * (.92 + Math.max(0, need) * .22) + priceVariation;

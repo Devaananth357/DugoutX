@@ -1,13 +1,15 @@
 # Auction model review
 
-## Official price data
+## Real auction evidence
 
-The [IPL auction sold lists](https://www.iplt20.com/auction/2025/sold) supplied 262 sale records matching DugoutX players: 47 from 2024, 143 from 2025, and 72 from 2026. The records are in `data/ml/official-auction-prices.csv`, with a source URL for every row. The training script reserves 2026 as a season holdout and writes a candidate model separately from the live game model.
+The [official IPL auction pages](https://www.iplt20.com/auction/2025/sold) supplied 262 matched sale prices and 160 matched final unsold outcomes from 2024–2026. The source of each observation is stored in `data/ml/official-auction-prices.csv` or `data/ml/official-auction-outcomes.csv`. A player initially unsold but later bought is counted as sold.
 
-The candidate's 2026 mean absolute price error is ₹2.788 crore, worse than ₹2.431 crore from simply using the training set's median price. The 2026 auction was a smaller auction than the 2025 mega auction, and the data includes sold players only. This model is **not promoted** to live bidding. Retention and unsold likelihood also need real outcome labels before claiming predictive accuracy.
+The 2026 auction was held out while training on 2024–2025. On 72 held-out sale prices, the real-price model's mean absolute error was ₹2.294 crore, against ₹2.431 crore for the training-price median. The live 90% real-price and 10% prior-price blend had ₹2.375 crore error on the same holdout. The blend prevents the smaller 2026 auction sample from disrupting squad construction. The model was then refit on all three seasons and its values promoted to live bidding.
 
-## Bidding behavior
+On 119 held-out sold and unsold outcomes, the sale model scored 0.781 AUC and 0.196 Brier error, compared with 0.239 Brier error from always predicting the training sale rate. Its probabilities make a modest adjustment to AI bids; squad needs and expert price floors still govern decisions. Sale probability describes players **listed for auction**. It should not be read as the chance that a retained player enters an auction. Retention choices still use the previous model because no real retention outcome test is available.
 
-The live bidder still uses the previous price estimates, but now chooses a team-specific squad target of 22–25 players and leaves a small, varying purse reserve. It continues to protect the required openers, keepers, all-rounders, pace bowlers, spinners, and overseas limit.
+## Full auction behavior
 
-In 100 full auctions with the real roster, all 1,000 squads met the balance checks and reached 22–25 players. Average purse remaining was ₹0.38 crore. Four teams finished with at least ₹1 crore; the highest was ₹1.25 crore. This is a game-behavior test, not evidence that the market prices match real auctions.
+In 500 seeded auctions with the game's real player pool, all 5,000 AI squads were valid and had 22–25 players, with required openers, keepers, all-rounders, pace bowlers and spinners. Mean remaining purse was ₹0.073 crore. Two teams, both already at the 25-player limit, ended with ₹1.04 and ₹1.11 crore. The cap prevents buying another player, so a universal sub-₹1 crore guarantee would require changing the 25-player rule or artificially inflating a final winning bid.
+
+The live bidder now aims to spend its available purse rather than reserving money after its squad is built. Actual auction prices can still differ from model estimates as teams compete, and the model's held-out error is an average rather than a per-player guarantee.

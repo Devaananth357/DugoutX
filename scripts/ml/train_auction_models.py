@@ -14,7 +14,7 @@ from sklearn.preprocessing import OneHotEncoder
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data" / "ml" / "player_market_training.csv"
 MODEL_DIR = ROOT / "data" / "ml" / "models"
-PREDICTIONS = ROOT / "data" / "ml" / "player-market-values.json"
+PREDICTIONS = ROOT / "data" / "ml" / "player-market-values.prior.json"
 REPORT = ROOT / "data" / "ml" / "training-report.json"
 
 CATEGORICAL = ["role", "nationality", "consistency_type"]

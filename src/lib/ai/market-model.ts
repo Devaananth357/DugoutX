@@ -8,11 +8,13 @@ export type LearnedMarketValue = {
   marketValue: number;
   maxValue: number;
   retentionProbability: number;
+  saleProbability?: number;
   labelSource: string;
 };
 
 const learnedValues = marketValues as Record<string, LearnedMarketValue>;
 
 export function getLearnedMarketValue(player: AiPlayer) {
-  return learnedValues[String(player.id)];
+  const value = learnedValues[String(player.id)];
+  return value?.name === player.name ? value : undefined;
 }
